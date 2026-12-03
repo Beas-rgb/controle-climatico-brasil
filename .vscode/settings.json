@@ -1,0 +1,4 @@
+{
+  // O Cargo.toml não fica na raiz do projeto.
+  "rust-analyzer.linkedProjects": ["servidor/Cargo.toml"]
+}
