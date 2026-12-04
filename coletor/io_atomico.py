@@ -15,8 +15,11 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-# Enviado a todas as fontes: genérico de propósito, sem nome de projeto, de pessoa nem e-mail.
-USER_AGENT_PADRAO = "weather-collector/1.0 (python-urllib)"
+# Enviado a todas as fontes. Identifica o projeto e traz o endereço do repositório, como os termos do
+# MET Norway pedem; não leva nome de pessoa nem e-mail. Um fork deve definir CONTROLE_CLIMATICO_USER_AGENT
+# com o próprio nome e endereço.
+USER_AGENT_BASE = "controle-climatico-brasil/1.0 (+https://github.com/Beas-rgb/controle-climatico-brasil)"
+USER_AGENT_PADRAO = os.environ.get("CONTROLE_CLIMATICO_USER_AGENT", "").strip() or USER_AGENT_BASE
 # Brasília: UTC-3 fixo (sem horário de verão desde 2019). Não depende do fuso da máquina nem de tzdata.
 FUSO_BRASIL = timezone(timedelta(hours=-3))
 

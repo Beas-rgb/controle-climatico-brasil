@@ -1,0 +1,16 @@
+# Fim de linha: o repositório guarda LF. No Windows, com core.autocrlf=true, o Git avisa
+# "LF will be replaced by CRLF" em cada arquivo editado; com esta regra o aviso some.
+* text=auto eol=lf
+
+# Binários: nunca converter
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.gz binary
+
+# Arquivos de dados grandes não devem aparecer em diff
+package-lock.json -diff
+Cargo.lock -diff

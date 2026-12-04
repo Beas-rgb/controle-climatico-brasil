@@ -1,4 +1,7 @@
-import { normalizarGeometria } from "./util";
+import { linkHttpsSeguro, normalizarGeometria } from "./util";
+
+// Reexportado para quem já importava daqui; a implementação vive em util.ts.
+export { linkHttpsSeguro };
 import type {
   AvisoCamada,
   AvisosCamadaPayload,
@@ -31,22 +34,6 @@ function strOuNull(v: unknown): string | null {
 
 function numOuNull(v: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
-}
-
-/**
- * Aceita apenas links https:// válidos; rejeita http:, javascript:, relativos ou inválidos.
- */
-export function linkHttpsSeguro(link: string | null | undefined): string | null {
-  if (!link) return null;
-  const limpo = link.trim();
-  if (!limpo) return null;
-  try {
-    const parsed = new URL(limpo);
-    if (parsed.protocol !== "https:") return null;
-    return parsed.href;
-  } catch {
-    return null;
-  }
 }
 
 /**
@@ -736,7 +723,8 @@ export function reconciliarQuadroPorHorario(
 }
 
 /**
- * Formata o rótulo de início do aviso: se no futuro, "Previsto para ..."; senão, "Início: ...".
+ * Formata o rótulo de início do aviso: se ainda não começou, "Começa 02/12, 10:00"
+ * (horário de Brasília); senão, "Início: ...".
  */
 export function rotuloInicioAviso(
   inicioIso: string | null | undefined,
@@ -746,9 +734,58 @@ export function rotuloInicioAviso(
   if (!fmt || !inicioIso) return "Início: —";
   const ts = Date.parse(inicioIso);
   if (!Number.isNaN(ts) && ts > agoraMs) {
-    return `Previsto para ${fmt.horarioBrt}`;
+    return `Começa ${fmt.horarioBrt.replace(/^(\d{2}\/\d{2}),?\s+/, "$1, ")}`;
   }
   return `Início: ${fmt.horarioBrt}`;
+}
+
+/**
+ * Um aviso só está ATIVO depois do início. Sem início informado (ou ilegível)
+ * não há como afirmar que ainda vai começar, então conta como já começado.
+ */
+export function avisoJaComecou(
+  aviso: Pick<AvisoCamada, "inicio">,
+  agoraMs: number = Date.now()
+): boolean {
+  if (!aviso.inicio) return true;
+  const ts = Date.parse(aviso.inicio);
+  if (Number.isNaN(ts)) return true;
+  return ts <= agoraMs;
+}
+
+/**
+ * Separa avisos não vencidos em "ativos" (já começaram) e "programados" (começam
+ * depois, ordenados pelo início). Nenhum aviso é descartado.
+ */
+export function separarAvisosPorInicio(
+  avisos: readonly AvisoCamada[],
+  agoraMs: number = Date.now()
+): { ativos: AvisoCamada[]; programados: AvisoCamada[] } {
+  const ativos: AvisoCamada[] = [];
+  const programados: AvisoCamada[] = [];
+  for (const a of avisos) {
+    (avisoJaComecou(a, agoraMs) ? ativos : programados).push(a);
+  }
+  programados.sort((a, b) => Date.parse(a.inicio ?? "") - Date.parse(b.inicio ?? ""));
+  return { ativos, programados };
+}
+
+/**
+ * Contagem exibida no botão "Avisos (N)".
+ * Depois que a lista real é carregada e filtrada por vencimento no cliente,
+ * usa a contagem vigente para que o botão nunca contradiga o cabeçalho da lista
+ * (por exemplo, quando SIGMETs vencem entre duas coletas do índice).
+ */
+export function totalAvisosExibido(
+  camadaAtiva: string,
+  estadoAvisos: "ocioso" | "carregando" | "pronto" | "erro",
+  totalVigentes: number,
+  totalIndice: number | null | undefined
+): number | null {
+  if (camadaAtiva === "avisos" && estadoAvisos === "pronto") {
+    return totalVigentes;
+  }
+  return typeof totalIndice === "number" ? totalIndice : null;
 }
 
 /**

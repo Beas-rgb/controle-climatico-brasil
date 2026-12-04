@@ -13,6 +13,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -851,6 +852,18 @@ class SeteDiasContandoHoje(Base):
         self.assertTrue(item["dias"][0]["parcial"])
         self.assertEqual(item["hoje"]["data"], "2026-12-01")
         self.assertEqual(item["dias"][1]["data"], "2026-12-02")
+        validar_previsoes(self.dados)
+
+    def test_hoje_repetido_nao_regrava_o_arquivo(self):
+        self.base_met()
+        self.capitais()
+        arq = self.dados / "previsao" / "hoje" / "DF.json"
+        marca = arq.stat().st_mtime_ns
+        conteudo = arq.read_bytes()
+        time.sleep(0.02)
+        self.capitais()  # mesma resposta da MET: nada de novo para guardar
+        self.assertEqual((arq.stat().st_mtime_ns, arq.read_bytes()), (marca, conteudo))
+        self.capitais(AGORA + timedelta(hours=1))  # hora nova só muda o que a mescla acrescenta
         validar_previsoes(self.dados)
 
 if __name__ == "__main__":

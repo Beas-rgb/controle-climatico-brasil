@@ -49,6 +49,17 @@ const INTERVALO_PARCIAL_MS = 15000;
 const MAX_TENTATIVAS_PARCIAIS = 20;
 const MAX_TENTATIVAS_202_MUNICIPIOS = 25;
 const COOLDOWN_REBUSCA_MUNICIPIOS_MS = 60000;
+const COOLDOWN_VOLTAR_VISIVEL_MS = 15000;
+const INTERVALO_RELOGIO_COLETA_MS = 60000;
+const LINHA_SECAO_ATIVA_PX = 140;
+
+function abaVisivel(): boolean {
+  return document.visibilityState === "visible";
+}
+
+function ehAbortamento(err: unknown): boolean {
+  return err instanceof DOMException && err.name === "AbortError";
+}
 
 function municipiosEstaoParciais(payload: MunicipiosEstadoPayload): boolean {
   if (payload.municipios.length === 0) return true;
@@ -108,6 +119,9 @@ export function App() {
   const tentativasParciaisRef = useRef<number>(0);
   const tentativas202Ref = useRef<number>(0);
   const rotaPrevisaoCapitaisAtivaRef = useRef<boolean>(true);
+  const abortCicloRef = useRef<AbortController | null>(null);
+  const inicioUltimoCicloMsRef = useRef<number>(0);
+  const [coletaVencida, setColetaVencida] = useState(false);
 
   const visaoGeralRef = useRef<HTMLDivElement | null>(null);
   const mapaSectionRef = useRef<HTMLDivElement | null>(null);
@@ -338,12 +352,20 @@ export function App() {
 
   const carregarTudo = useCallback(
     async (forcarPrevisao = false) => {
+      // Um ciclo por vez: o anterior (rede lenta) é cancelado em vez de empilhar pedidos.
+      abortCicloRef.current?.abort();
+      const controller = new AbortController();
+      abortCicloRef.current = controller;
+      const { signal } = controller;
+      inicioUltimoCicloMsRef.current = Date.now();
+
       setCarregandoGeral(true);
       if (forcarPrevisao) {
         rotaPrevisaoCapitaisAtivaRef.current = true;
       }
       try {
-        const saudeResp = await obterSaude();
+        const saudeResp = await obterSaude(signal);
+        if (signal.aborted) return;
         setSaude(saudeResp);
         setOnline(true);
 
@@ -356,15 +378,19 @@ export function App() {
         const consultarPrevisao = rotaPrevisaoCapitaisAtivaRef.current;
         const [brasilResp, alertasResp, estadosResp, fontesResp, geoResp, prevCapResp] =
           await Promise.all([
-            obterBrasil(),
-            obterAlertas(),
-            obterEstados(),
-            obterFontes().catch(() => [] as FonteStatus[]),
+            obterBrasil(signal),
+            obterAlertas(signal),
+            obterEstados(signal),
+            obterFontes(signal).catch((err) => {
+              if (ehAbortamento(err)) throw err;
+              return [] as FonteStatus[];
+            }),
             precisaGeoBrasil
-              ? obterGeoBrasil()
+              ? obterGeoBrasil(signal)
               : Promise.resolve(geoBrasilRef.current),
-            consultarPrevisao ? obterPrevisaoCapitais() : Promise.resolve(null),
+            consultarPrevisao ? obterPrevisaoCapitais(signal) : Promise.resolve(null),
           ]);
+        if (signal.aborted) return;
 
         setBrasil(brasilResp);
         setAlertas(alertasResp);
@@ -397,6 +423,7 @@ export function App() {
           tentarRebuscarMunicipiosSeAntigos();
         }
       } catch (err) {
+        if (signal.aborted || ehAbortamento(err)) return;
         if (err instanceof ApiError && err.status === 503) {
           setOnline(true);
           setAguardandoColeta(true);
@@ -404,7 +431,10 @@ export function App() {
           setOnline(false);
         }
       } finally {
-        setCarregandoGeral(false);
+        if (abortCicloRef.current === controller) {
+          abortCicloRef.current = null;
+          setCarregandoGeral(false);
+        }
       }
     },
     [carregarDetalhe, tentarRebuscarMunicipiosSeAntigos]
@@ -412,12 +442,17 @@ export function App() {
 
   useEffect(() => {
     void carregarTudo();
+    // Aba oculta não consulta a rede: o ciclo é pulado e, ao voltar, há uma
+    // atualização imediata (com cooldown para não repetir logo após um ciclo).
     const id = window.setInterval(() => {
-      void carregarTudo();
+      if (abaVisivel()) void carregarTudo();
     }, INTERVALO_ATUALIZACAO_MS);
 
     function handleVisibilityChange() {
-      if (document.visibilityState === "visible") {
+      if (!abaVisivel()) return;
+      if (Date.now() - inicioUltimoCicloMsRef.current >= COOLDOWN_VOLTAR_VISIVEL_MS) {
+        void carregarTudo();
+      } else {
         tentarRebuscarMunicipiosSeAntigos();
       }
     }
@@ -426,6 +461,8 @@ export function App() {
     return () => {
       window.clearInterval(id);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
+      abortCicloRef.current?.abort();
+      abortCicloRef.current = null;
       limparTimerMunicipios();
       abortarMunicipios();
       abortarDetalhe();
@@ -438,7 +475,8 @@ export function App() {
     tentarRebuscarMunicipiosSeAntigos,
   ]);
 
-  // Destaca item ativo na barra lateral conforme a rolagem
+  // Destaca item ativo na barra lateral conforme a rolagem. IntersectionObserver
+  // com uma faixa de 1 px na linha de referência: sem ler layout a cada scroll.
   useEffect(() => {
     const secoes: Array<{ id: SecaoNav; el: HTMLDivElement | null }> = [
       { id: "visao-geral", el: visaoGeralRef.current },
@@ -446,21 +484,48 @@ export function App() {
       { id: "alertas", el: alertasSectionRef.current },
       { id: "fontes", el: fontesSectionRef.current },
     ];
+    if (typeof IntersectionObserver === "undefined") return;
 
-    function atualizarSecaoAtiva() {
-      const offset = window.scrollY + 140;
-      let atual: SecaoNav = "visao-geral";
-      for (const s of secoes) {
-        if (s.el && s.el.offsetTop <= offset) {
-          atual = s.id;
-        }
-      }
-      setSecaoAtiva(atual);
+    let observer: IntersectionObserver | null = null;
+    let timerResize: number | null = null;
+
+    function montar() {
+      observer?.disconnect();
+      const dentro = new Set<SecaoNav>();
+      const baixo = Math.max(0, window.innerHeight - LINHA_SECAO_ATIVA_PX - 1);
+      observer = new IntersectionObserver(
+        (entradas) => {
+          for (const entrada of entradas) {
+            const alvo = secoes.find((s) => s.el === entrada.target);
+            if (!alvo) continue;
+            if (entrada.isIntersecting) dentro.add(alvo.id);
+            else dentro.delete(alvo.id);
+          }
+          // Última seção (na ordem da página) sob a linha; sem nenhuma, mantém a atual.
+          for (let i = secoes.length - 1; i >= 0; i--) {
+            if (dentro.has(secoes[i].id)) {
+              setSecaoAtiva(secoes[i].id);
+              break;
+            }
+          }
+        },
+        { rootMargin: `-${LINHA_SECAO_ATIVA_PX}px 0px -${baixo}px 0px` }
+      );
+      for (const s of secoes) if (s.el) observer.observe(s.el);
     }
 
-    window.addEventListener("scroll", atualizarSecaoAtiva, { passive: true });
-    atualizarSecaoAtiva();
-    return () => window.removeEventListener("scroll", atualizarSecaoAtiva);
+    function aoRedimensionar() {
+      if (timerResize !== null) window.clearTimeout(timerResize);
+      timerResize = window.setTimeout(montar, 150);
+    }
+
+    montar();
+    window.addEventListener("resize", aoRedimensionar);
+    return () => {
+      window.removeEventListener("resize", aoRedimensionar);
+      if (timerResize !== null) window.clearTimeout(timerResize);
+      observer?.disconnect();
+    };
   }, []);
 
   const navegarParaSecao = useCallback((secao: SecaoNav) => {
@@ -544,13 +609,23 @@ export function App() {
     ? estadosPorUf.get(ufSelecionada)?.nome ?? ufSelecionada
     : null;
 
-  const coletaAtrasada = useMemo(
-    () =>
-      online &&
-      !aguardandoColeta &&
-      dadosColetaAtrasados(saude?.gerado_em ?? null),
-    [online, aguardandoColeta, saude?.gerado_em]
-  );
+  // O relógio reavalia a idade do snapshot a cada 60 s (aba visível), mesmo que o
+  // servidor devolva sempre o mesmo `gerado_em`. Só re-renderiza quando o valor muda.
+  const geradoEmSaude = saude?.gerado_em ?? null;
+  useEffect(() => {
+    const avaliar = () => setColetaVencida(dadosColetaAtrasados(geradoEmSaude));
+    avaliar();
+    const id = window.setInterval(() => {
+      if (abaVisivel()) avaliar();
+    }, INTERVALO_RELOGIO_COLETA_MS);
+    document.addEventListener("visibilitychange", avaliar);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", avaliar);
+    };
+  }, [geradoEmSaude]);
+
+  const coletaAtrasada = online && !aguardandoColeta && coletaVencida;
 
   return (
     <div className="macos-desktop-stage">

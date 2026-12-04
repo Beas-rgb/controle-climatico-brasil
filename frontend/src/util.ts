@@ -94,6 +94,22 @@ export function rotuloTipoFonte(tipo: string): string {
   return ROTULOS_TIPO_FONTE[tipo.toLowerCase()] ?? tipo;
 }
 
+/**
+ * Aceita apenas links https:// válidos; rejeita http:, javascript:, relativos ou inválidos.
+ */
+export function linkHttpsSeguro(link: string | null | undefined): string | null {
+  if (!link) return null;
+  const limpo = link.trim();
+  if (!limpo) return null;
+  try {
+    const parsed = new URL(limpo);
+    if (parsed.protocol !== "https:") return null;
+    return parsed.href;
+  } catch {
+    return null;
+  }
+}
+
 export function normalizarBusca(texto: string): string {
   return texto
     .normalize("NFD")

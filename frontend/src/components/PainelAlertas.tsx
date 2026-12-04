@@ -17,6 +17,17 @@ interface PainelAlertasProps {
 
 const LIMITE_INICIAL = 6;
 
+/** Chave estável: campos do alerta; repetições idênticas ganham sufixo pela ordem de aparição. */
+function chaveAlerta(alerta: Alerta): string {
+  return [
+    alerta.uf.toUpperCase(),
+    alerta.mesorregiao ?? "cap",
+    alerta.tipo,
+    alerta.nivel,
+    alerta.mensagem,
+  ].join("|");
+}
+
 export function PainelAlertas({
   alertas,
   estadosPorUf,
@@ -35,6 +46,13 @@ export function PainelAlertas({
   }
 
   const visiveis = expandido ? alertas : alertas.slice(0, LIMITE_INICIAL);
+  const repeticoes = new Map<string, number>();
+  const chaves = visiveis.map((a) => {
+    const base = chaveAlerta(a);
+    const n = repeticoes.get(base) ?? 0;
+    repeticoes.set(base, n + 1);
+    return n === 0 ? base : `${base}#${n}`;
+  });
   const temMais = alertas.length > LIMITE_INICIAL;
 
   return (
@@ -66,13 +84,13 @@ export function PainelAlertas({
       ) : (
         <>
           <div className="alerts-list">
-            {visiveis.map((alerta, idx) => {
+            {visiveis.map((alerta, pos) => {
               const uf = alerta.uf.toUpperCase();
               const estado = estadosPorUf.get(uf);
               const titulo = estado ? `${estado.nome} (${uf})` : uf;
               return (
                 <button
-                  key={`${uf}-${alerta.mesorregiao ?? "cap"}-${alerta.tipo}-${idx}`}
+                  key={chaves[pos]}
                   type="button"
                   className={`alert-card ${alerta.nivel}`}
                   onClick={() => onSelecionarUf(uf)}
@@ -95,6 +113,7 @@ export function PainelAlertas({
               <button
                 type="button"
                 className="btn-secondary"
+                aria-expanded={expandido}
                 onClick={() => setExpandido((v) => !v)}
               >
                 {expandido ? (

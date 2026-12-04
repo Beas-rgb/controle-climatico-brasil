@@ -104,7 +104,11 @@ const MapaEstadoSvg = memo(function MapaEstadoSvg({
       viewBox={viewBox}
       preserveAspectRatio="xMidYMid meet"
       role="img"
-      aria-label={`Mapa de ${ehDf ? "Regiões Administrativas" : "municípios"} de ${nomeEstado}`}
+      aria-label={`Mapa de ${ehDf ? "Regiões Administrativas" : "municípios"} de ${nomeEstado}${
+        muitasFeicoes
+          ? ". Visualização complementar: para navegar pelo teclado, use a tabela com busca abaixo."
+          : ""
+      }`}
     >
       <g>
         {caminhos.map((item) => {
@@ -125,11 +129,13 @@ const MapaEstadoSvg = memo(function MapaEstadoSvg({
               fill={fill}
               data-local-id={item.id}
               tabIndex={muitasFeicoes ? undefined : 0}
-              role={onClick ? "button" : undefined}
+              role={onClick && !muitasFeicoes ? "button" : undefined}
               aria-label={
-                local
-                  ? `${local.nome}: ${formatarMedida(local.clima.temperatura, 1, "°C")}`
-                  : item.nomeFallback
+                muitasFeicoes
+                  ? undefined
+                  : local
+                    ? `${local.nome}: ${formatarMedida(local.clima.temperatura, 1, "°C")}`
+                    : item.nomeFallback
               }
               className={`map-region local-region${destacado ? " highlighted" : ""}`}
               onMouseEnter={(e) =>

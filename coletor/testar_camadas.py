@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import camadas  # noqa: E402
 import camadas_vento as vento  # noqa: E402
 import grib_simples  # noqa: E402
-from io_atomico import gravar_json_atomico, ler_json  # noqa: E402
+from io_atomico import USER_AGENT_PADRAO, gravar_json_atomico, ler_json  # noqa: E402
 from validar import validar_camadas  # noqa: E402
 
 UTC = timezone.utc
@@ -255,7 +255,7 @@ class TesteVento(_Base):
         self.assertEqual(len(bloco["quadros"]), 10)
         self.assertEqual([fh for _, fh in nomads.pedidos], list(range(33, 5, -3)))
         self.assertEqual(bloco["quadros"][0], {"horario": "2026-11-30T18:00:00Z", "arquivo": "20261130T1800Z.json"})
-        self.assertEqual(set(nomads.cabecalhos), {"weather-collector/1.0 (python-urllib)"})
+        self.assertEqual(set(nomads.cabecalhos), {USER_AGENT_PADRAO})
         gravar_json_atomico(self.pasta / "parcial" / "vento.json", bloco)
         novo = vento.atualizar(self.pasta, AGORA, abrir=nomads)
         self.assertEqual((len(nomads.pedidos), novo["estado"], novo["rodada"]), (10, "ok", bloco["rodada"]))

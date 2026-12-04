@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, memo } from "react";
 import {
   AlertTriangle,
   Cloud,
@@ -20,11 +20,13 @@ import {
   formatarHorarioBrasiliaEIdade,
   formatarMotivoCamada,
   formatarTituloAviso,
-  linkHttpsSeguro,
   resumoEstadoCamada,
   rotuloInicioAviso,
+  separarAvisosPorInicio,
+  totalAvisosExibido,
   traduzirQualificadorSigmet,
 } from "../camadasUtil";
+import { linkHttpsSeguro } from "../util";
 import type {
   AvisoCamada,
   CamadaAnimadaAtiva,
@@ -50,7 +52,8 @@ interface PainelCamadasTempoProps {
   erroGrade: string | null;
   erroImagem: string | null;
   coberturaRadarDesconhecida: boolean;
-  avisosAtivos: readonly AvisoCamada[];
+  /** Avisos não vencidos; o painel separa os que já começaram dos programados. */
+  avisosVigentes: readonly AvisoCamada[];
   estadoAvisos: EstadoCarregamentoAvisos;
   erroRebuscaAvisos?: string | null;
   avisosAtualizadoEm?: string | null;
@@ -60,9 +63,11 @@ interface PainelCamadasTempoProps {
   onMudarQuadro: (novoIndice: number) => void;
   onSelecionarAviso: (id: string | null) => void;
   onTentarAvisosNovamente: () => void;
+  /** Carimbo que muda a cada 60 s: como o painel é memoizado, é ele que reavalia idades e "ativo/programado". */
+  relogio?: number;
 }
 
-export function PainelCamadasTempo({
+export const PainelCamadasTempo = memo(function PainelCamadasTempo({
   indice,
   carregandoIndice,
   erroRebuscaIndice = null,
@@ -76,7 +81,7 @@ export function PainelCamadasTempo({
   erroGrade,
   erroImagem,
   coberturaRadarDesconhecida,
-  avisosAtivos,
+  avisosVigentes,
   estadoAvisos,
   erroRebuscaAvisos = null,
   avisosAtualizadoEm = null,
@@ -159,6 +164,16 @@ export function PainelCamadasTempo({
   const horarioGradeInfo = formatarHorarioBrasiliaEIdade(gradeVento?.validade);
   const rodadaGradeInfo = formatarHorarioBrasiliaEIdade(gradeVento?.rodada);
   const linkSeguro = linkHttpsSeguro(metaAtiva?.link);
+
+  // "Ativo" = já começou. Os que começam depois vêm em seguida, rotulados (nenhum é escondido).
+  const contagemAvisos = separarAvisosPorInicio(avisosVigentes);
+  const avisosOrdenados = [...contagemAvisos.ativos, ...contagemAvisos.programados];
+  const totalBotaoAvisos = totalAvisosExibido(
+    camadaAtiva,
+    estadoAvisos,
+    avisosVigentes.length,
+    av?.total
+  );
 
   // Contador reflete o quadro realmente desenhado para vento/nuvens (nunca contador novo com desenho velho)
   const idxExibidoContador = (() => {
@@ -314,10 +329,10 @@ export function PainelCamadasTempo({
           >
             <AlertTriangle size={13} aria-hidden="true" />
             Avisos
-            {av && estAv.disponivel && typeof av.total === "number"
+            {av && estAv.disponivel && totalBotaoAvisos !== null
               ? avParcial
-                ? ` (${av.total}, parcial)`
-                : ` (${av.total})`
+                ? ` (${totalBotaoAvisos}, parcial)`
+                : ` (${totalBotaoAvisos})`
               : ""}
           </button>
         </div>
@@ -589,7 +604,7 @@ export function PainelCamadasTempo({
                     Tentar de novo
                   </button>
                 </div>
-              ) : avisosAtivos.length === 0 ? (
+              ) : avisosVigentes.length === 0 ? (
                 <p className="layer-legend-note">
                   {estadoEfetivoAtivo.estado === "atrasado"
                     ? "A consulta de avisos está atrasada — não há avisos registrados na última atualização disponível."
@@ -599,10 +614,18 @@ export function PainelCamadasTempo({
                 <>
                   <div className="warnings-list-header">
                     <strong>
-                      {avisosAtivos.length}{" "}
-                      {avisosAtivos.length === 1 ? "aviso ativo" : "avisos ativos"}
+                      {contagemAvisos.ativos.length}{" "}
+                      {contagemAvisos.ativos.length === 1 ? "aviso ativo" : "avisos ativos"}
                     </strong>
-                    {avisosAtivos.length > 3 && (
+                    {contagemAvisos.programados.length > 0 && (
+                      <span className="warnings-scroll-hint">
+                        {contagemAvisos.programados.length}{" "}
+                        {contagemAvisos.programados.length === 1
+                          ? "aviso programado (ainda não começou)"
+                          : "avisos programados (ainda não começaram)"}
+                      </span>
+                    )}
+                    {avisosVigentes.length > 3 && (
                       <span className="warnings-scroll-hint">
                         Role a lista para ver todos · selecione para destacar no mapa
                       </span>
@@ -612,9 +635,12 @@ export function PainelCamadasTempo({
                     ref={listaAvisosRef}
                     className="warnings-ul"
                     tabIndex={0}
-                    aria-label={`Lista rolável com ${avisosAtivos.length} avisos ativos`}
+                    aria-label={`Lista rolável com ${contagemAvisos.ativos.length} avisos ativos e ${contagemAvisos.programados.length} programados`}
                   >
-                    {avisosAtivos.map((item) => {
+                    {avisosOrdenados.map((item, pos) => {
+                      const programado = pos >= contagemAvisos.ativos.length;
+                      const primeiroProgramado =
+                        programado && pos === contagemAvisos.ativos.length;
                       const selecionado = avisoSelecionadoId === item.id;
                       const ehSigmet = item.fonte.toLowerCase() === "sigmet";
                       const tituloLimpo = formatarTituloAviso(item);
@@ -625,7 +651,12 @@ export function PainelCamadasTempo({
                       const inicioRotulo = rotuloInicioAviso(item.inicio);
                       const fim = formatarHorarioBrasiliaEIdade(item.fim)?.horarioBrt;
                       return (
-                        <li key={item.id}>
+                        <li key={item.id} className={programado ? "warning-scheduled" : undefined}>
+                          {primeiroProgramado && (
+                            <span className="warnings-group-label" role="presentation">
+                              Programados — ainda não começaram
+                            </span>
+                          )}
                           <button
                             type="button"
                             data-aviso-id={item.id}
@@ -671,4 +702,4 @@ export function PainelCamadasTempo({
       )}
     </div>
   );
-}
+});

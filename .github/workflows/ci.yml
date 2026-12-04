@@ -1,0 +1,74 @@
+# Integração contínua: tudo roda sem rede externa e sem a pasta dados/ (que não vai para o Git).
+# Versões fixas: ações pelo hash do commit (tag no comentário), Python, Node e Rust pela versão exata.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  coletor:
+    name: Coletor (Python, testes offline)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.10"
+      - name: Testes do coletor
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          set -e
+          for teste in testar_previsao testar_previsao_coleta testar_camadas testar_camadas_fontes testar_limitador; do
+            echo "::group::$teste"
+            python "coletor/$teste.py"
+            echo "::endgroup::"
+          done
+
+  frontend:
+    name: Tela (tsc, testes, build)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24.19.0"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: Tipos
+        run: npx tsc --noEmit
+      - name: Testes
+        run: node --test tests/*.test.mjs
+      - name: Build
+        run: npm run build
+
+  servidor:
+    name: Servidor (Rust, check e test)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: servidor
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Rust 1.100.0
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal
+          rustup default 1.100.0
+      - run: cargo check --locked
+      - run: cargo test --locked

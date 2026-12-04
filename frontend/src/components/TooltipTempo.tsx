@@ -1,3 +1,4 @@
+import { memo } from "react";
 import type { CamadaTempo, Clima, JanelaChuva } from "../tipos";
 import {
   direcaoParaOndeVai,
@@ -15,7 +16,7 @@ interface TooltipTempoProps {
   janelaChuva: JanelaChuva;
 }
 
-export function TooltipTempo({
+export const TooltipTempo = memo(function TooltipTempo({
   clima,
   camadaTempo,
   janelaChuva,
@@ -186,4 +187,4 @@ export function TooltipTempo({
       </div>
     </div>
   );
-}
+});

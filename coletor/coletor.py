@@ -1,4 +1,4 @@
-"""Ponto de entrada do coletor multi-provedor de dados reais (Contrato v3 / v3.2).
+"""Ponto de entrada do coletor multi-provedor de dados reais.
 
 Uso:
     python coletor/coletor.py [--uma-vez] [--somente-cache] [--pasta-dados CAMINHO]
@@ -138,7 +138,7 @@ class EstadoColetaBase:
                 parada=self.parada,
             )
         except Exception as exc:
-            print(f"[coletor v3.2] erro na coleta-base Open-Meteo: {exc}", file=sys.stderr, flush=True)
+            print(f"[coletor] erro na coleta-base Open-Meteo: {exc}", file=sys.stderr, flush=True)
             return
         if self.parada is not None and self.parada.is_set():
             return
@@ -287,7 +287,7 @@ class EstadoColetaBase:
         )
         dur = time.perf_counter() - inicio
         print(
-            f"[coletor v3.2] {snapshot['gerado_em']} | pontos_base={len(self.pontos_base)} | "
+            f"[coletor] {snapshot['gerado_em']} | pontos_base={len(self.pontos_base)} | "
             f"observados_metar={observados} | alertas={len(snapshot['alertas'])} | "
             f"orcamento_om={orc['usado']}/{orc['teto']} | gravacao={dur:.2f}s\n"
             f"  fontes: {resumo_fontes}",
@@ -297,7 +297,7 @@ class EstadoColetaBase:
 
 
 def _ler_argumentos(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Coletor multi-provedor de dados reais — Controle Climático Brasil v3.2")
+    parser = argparse.ArgumentParser(description="Coletor multi-provedor de dados reais do Controle Climático Brasil")
     parser.add_argument(
         "--uma-vez",
         action="store_true",
@@ -354,10 +354,10 @@ def main(argv: list[str] | None = None) -> int:
             previsao.uma_volta()  # antes da drenagem, que sinaliza o encerramento
             camadas.uma_volta()
             vigia.drenar_e_encerrar()
-            print(f"[coletor v3.2] ciclo inicial concluído em {time.perf_counter() - inicio_total:.2f}s", flush=True)
-            return 0
 
-        print(f"[coletor v3.2] ciclo inicial concluído em {time.perf_counter() - inicio_total:.2f}s", flush=True)
+        print(f"[coletor] ciclo inicial concluído em {time.perf_counter() - inicio_total:.2f}s", flush=True)
+        if args.uma_vez:
+            return 0
 
         while not parada.wait(timeout=INTERVALO_VERIFICACAO_BASE_SEG):
             try:
@@ -366,11 +366,11 @@ def main(argv: list[str] | None = None) -> int:
             except KeyboardInterrupt:
                 raise
             except Exception as exc:
-                print(f"[coletor v3.2] erro no laço contínuo: {exc}", file=sys.stderr, flush=True)
+                print(f"[coletor] erro no laço contínuo: {exc}", file=sys.stderr, flush=True)
         return 0
     except KeyboardInterrupt:
         parada.set()  # libera quem espera a janela antes de o interpretador juntar as threads
-        print("\n[coletor v3.2] Encerrando limpo...", flush=True)
+        print("\n[coletor] Encerrando limpo...", flush=True)
         return 0
     finally:
         vigia.encerrar()

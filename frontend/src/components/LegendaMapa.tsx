@@ -1,3 +1,4 @@
+import { memo } from "react";
 import type { CamadaTempo, JanelaChuva, MetricaPrevisaoMapa, ModoCor } from "../tipos";
 import { COR_SEM_DADO } from "../util";
 
@@ -11,7 +12,7 @@ interface LegendaMapaProps {
   previsaoTemVencida?: boolean;
 }
 
-export function LegendaMapa({
+export const LegendaMapa = memo(function LegendaMapa({
   modoCor,
   camadaTempo = "ventos",
   janelaChuva = "agora",
@@ -213,4 +214,4 @@ export function LegendaMapa({
       </div>
     </div>
   );
-}
+});

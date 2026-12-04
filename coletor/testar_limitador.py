@@ -557,9 +557,16 @@ def main() -> int:
         teste_sp_e_mg_juntas, teste_encerrar_esperando_a_janela, teste_bloqueio_longo_nao_prende_pedido,
     ]
     falhas = 0
+    pulados = 0
+    # Clone limpo (ou CI): `dados/` não vai para o Git, então não há geografia para esses testes.
+    tem_dados = (args.pasta_dados / "geo").is_dir() and (args.pasta_dados / "cache").is_dir()
     limitador_original = om.LIMITADOR_GLOBAL_OM
     for teste in sem_dados + com_dados:
         if args.k not in teste.__name__:
+            continue
+        if teste in com_dados and not tem_dados:
+            pulados += 1
+            print(f"PULOU {teste.__name__}: sem geografia em {args.pasta_dados} (precisa de dados/geo e dados/cache)", flush=True)
             continue
         try:
             detalhe = teste(args.pasta_dados) if teste in com_dados else teste()
@@ -570,7 +577,7 @@ def main() -> int:
         finally:
             om.LIMITADOR_GLOBAL_OM = limitador_original
     print(f"chamadas de rede tentadas: {len(CHAMADAS_DE_REDE)}" + "".join(f"\n  {u}" for u in CHAMADAS_DE_REDE[:5]))
-    print(f"falhas: {falhas}")
+    print(f"falhas: {falhas}, pulados: {pulados}")
     return 1 if falhas or CHAMADAS_DE_REDE else 0
 
 

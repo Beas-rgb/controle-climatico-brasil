@@ -409,10 +409,10 @@ test("v3.4 #7, #8, #14: ordenação de quadros, descarte de horário ilegível, 
     { indice: 2, horario: "2026-12-01T00:20:00Z" }
   );
 
-  // #8: início no futuro -> "Previsto para ...", início no passado -> "Início: ..."
+  // #8: início no futuro -> "Começa dd/mm, hh:mm" (v3.7), início no passado -> "Início: ..."
   const agora = Date.parse("2026-12-01T00:00:00Z");
   assert.ok(
-    camadasUtil.rotuloInicioAviso("2026-12-01T03:00:00Z", agora).startsWith("Previsto para ")
+    camadasUtil.rotuloInicioAviso("2026-12-01T03:00:00Z", agora).startsWith("Começa ")
   );
   assert.ok(
     camadasUtil.rotuloInicioAviso("2026-11-30T22:00:00Z", agora).startsWith("Início: ")

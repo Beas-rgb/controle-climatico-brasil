@@ -5,7 +5,7 @@ import {
   XCircle,
 } from "lucide-react";
 import type { FonteStatus } from "../tipos";
-import { formatarDataHora, rotuloTipoFonte } from "../util";
+import { formatarDataHora, linkHttpsSeguro, rotuloTipoFonte } from "../util";
 
 interface SecaoFontesProps {
   fontes: FonteStatus[];
@@ -57,11 +57,11 @@ export function SecaoFontes({ fontes, carregando }: SecaoFontesProps) {
                   <td>
                     <div className="provider-name-cell">
                       <strong>{fonte.nome}</strong>
-                      {fonte.url && (
+                      {linkHttpsSeguro(fonte.url) && (
                         <a
-                          href={fonte.url}
+                          href={linkHttpsSeguro(fonte.url) ?? undefined}
                           target="_blank"
-                          rel="noreferrer"
+                          rel="noopener noreferrer"
                           className="provider-link"
                         >
                           {fonte.id}

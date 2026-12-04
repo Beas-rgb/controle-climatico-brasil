@@ -31,7 +31,9 @@ def _descobrir_id_capital(uf: str, capital: str) -> int | None:
         url = URL_CIDADE.format(nome=urllib.parse.quote(termo))
         try:
             itens = buscar_json_http(url, timeout=18.0, tentativas=2)
-        except Exception:
+        except Exception as exc:  # rede/HTTP/JSON: tenta o nome sem acento e, no fim, devolve None
+            print(f"[cptec] id da capital {capital} ({uf}) não obtido com {termo!r}: {exc}",
+                  file=sys.stderr, flush=True)
             continue
         if not isinstance(itens, list):
             continue

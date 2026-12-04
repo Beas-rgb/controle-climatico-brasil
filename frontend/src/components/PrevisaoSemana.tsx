@@ -139,6 +139,12 @@ export function PrevisaoSemana({
     !hoje && slotsSeteDias.length > 0 && slotsSeteDias[0].ehHoje
       ? slotsSeteDias[0].dia
       : null;
+  const diaHojeDaLista =
+    slotsSeteDias.find((s) => s.ehHoje)?.dia ?? diaFallbackHoje;
+  const mostrarBlocoHoje = Boolean(hoje || diaFallbackHoje);
+  const slotsTabela = mostrarBlocoHoje
+    ? slotsSeteDias.filter((s) => !s.ehHoje)
+    : slotsSeteDias;
   const dataRefHoje = hoje?.data ?? diaFallbackHoje?.data ?? dataHojeFuso;
 
   const fraseResumo = useMemo(
@@ -337,6 +343,47 @@ export function PrevisaoSemana({
                 )}
               </div>
 
+              {diaHojeDaLista && (
+                <div className="forecast-today-extra" aria-label="Dados complementares de hoje">
+                  {typeof diaHojeDaLista.vento_max_kmh === "number" && (
+                    <span>
+                      Vento máx.:{" "}
+                      <strong className="mono">
+                        {formatarMedida(diaHojeDaLista.vento_max_kmh, 1, "km/h")}
+                      </strong>
+                    </span>
+                  )}
+                  {typeof diaHojeDaLista.umidade_media === "number" && (
+                    <span>
+                      Umidade média:{" "}
+                      <strong className="mono">
+                        {formatarMedida(diaHojeDaLista.umidade_media, 0, "%")}
+                      </strong>
+                    </span>
+                  )}
+                  {typeof diaHojeDaLista.nuvens_pct === "number" && (
+                    <span>
+                      Nuvens:{" "}
+                      <strong className="mono">
+                        {formatarMedida(diaHojeDaLista.nuvens_pct, 0, "%")}
+                      </strong>
+                    </span>
+                  )}
+                  {diaHojeDaLista.cptec && (
+                    <span>
+                      CPTEC/INPE:{" "}
+                      {diaHojeDaLista.cptec.condicao && (
+                        <strong>{diaHojeDaLista.cptec.condicao} </strong>
+                      )}
+                      <strong className="mono">
+                        {formatarMedida(diaHojeDaLista.cptec.min, 0, "°C")} /{" "}
+                        {formatarMedida(diaHojeDaLista.cptec.max, 0, "°C")}
+                      </strong>
+                    </span>
+                  )}
+                </div>
+              )}
+
               {hoje && (
                 <div className="forecast-periods-grid" aria-label="Períodos de hoje">
                   {SLOTS_PERIODOS_HOJE.map((slot) => {
@@ -453,7 +500,7 @@ export function PrevisaoSemana({
           )}
 
           <div className="forecast-days-list">
-            {slotsSeteDias.map((slot) => {
+            {slotsTabela.map((slot) => {
               const labelDia = slot.ehHoje
                 ? "Hoje"
                 : formatarDiaSemanaCurto(slot.data, 1, false);

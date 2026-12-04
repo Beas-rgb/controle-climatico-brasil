@@ -38,11 +38,7 @@ FONTE_NOME = "INMET (Alert-AS) + NOAA AviationWeather (ISIGMET)"
 CREDITO_TEXTO = "Avisos meteorológicos por INMET (Alert-AS) e SIGMETs aeronáuticos por NOAA/NWS AWC (DECEA/FAB)"
 LINK_FONTE = "https://alertas2.inmet.gov.br"
 
-# O servidor do INMET fecha a conexão quando o User-Agent traz o sufixo "(python-urllib)"; com este
-# nome genérico, mesmo endpoint, mesmos Accept e gzip, responde 200 (medido em 01/12: 3 de 3). Continua
-# sendo programa automático com nome genérico, sem fingir navegador. Só as requisições ao INMET o usam;
-# se o servidor voltar a recusar, a camada fica atrasada (não insistimos nem trocamos de identidade).
-USER_AGENT_INMET = "weather-collector/1.0"
+# O INMET usa o mesmo User-Agent das demais fontes (aceitou em 03/12; antes recusava o sufixo "(python-urllib)").
 
 URL_INMET_ATIVOS = "https://apiprevmet3.inmet.gov.br/avisos/ativos"
 URL_NOAA_ISIGMET = "https://aviationweather.gov/api/data/isigmet?format=json"
@@ -858,7 +854,7 @@ def atualizar(
     novas_ok: set[str] = set()
 
     try:
-        bruto_inmet = baixar_json_limitado(URL_INMET_ATIVOS, transporte=transporte, user_agent=USER_AGENT_INMET)
+        bruto_inmet = baixar_json_limitado(URL_INMET_ATIVOS, transporte=transporte)
         itens_inmet = normalizar_avisos_inmet(bruto_inmet, agora_utc)
         novas_ok.add("inmet")
     except ErroFonteAvisos as exc:

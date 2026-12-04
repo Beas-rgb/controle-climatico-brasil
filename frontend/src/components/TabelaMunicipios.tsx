@@ -29,6 +29,7 @@ interface TabelaMunicipiosProps {
 }
 
 const POR_PAGINA = 40;
+const COLLATOR_PT_BR = new Intl.Collator("pt-BR");
 
 function compararNullable(
   a: number | null | undefined,
@@ -56,12 +57,20 @@ export function TabelaMunicipios({
   const [direcao, setDirecao] = useState<Direcao>("asc");
   const [pagina, setPagina] = useState(1);
 
+  // Normaliza o texto de busca de cada município uma única vez por lista (não a cada tecla).
+  const indexados = useMemo(
+    () =>
+      municipios.map((m) => ({
+        m,
+        chave: normalizarBusca(`${m.nome} ${m.mesorregiao ?? ""} ${m.id}`),
+      })),
+    [municipios]
+  );
+
   const filtrados = useMemo(() => {
     const termo = normalizarBusca(busca);
     const lista = termo
-      ? municipios.filter((m) =>
-          normalizarBusca(`${m.nome} ${m.mesorregiao ?? ""} ${m.id}`).includes(termo)
-        )
+      ? indexados.filter((i) => i.chave.includes(termo)).map((i) => i.m)
       : municipios.slice();
 
     lista.sort((a, b) => {
@@ -76,14 +85,14 @@ export function TabelaMunicipios({
           return compararNullable(a.clima.vento_kmh, b.clima.vento_kmh, direcao);
         case "nome":
         default: {
-          const cmp = a.nome.localeCompare(b.nome, "pt-BR");
+          const cmp = COLLATOR_PT_BR.compare(a.nome, b.nome);
           return direcao === "asc" ? cmp : -cmp;
         }
       }
     });
 
     return lista;
-  }, [municipios, busca, campo, direcao]);
+  }, [municipios, indexados, busca, campo, direcao]);
 
   const totalPaginas = Math.max(1, Math.ceil(filtrados.length / POR_PAGINA));
   const paginaSegura = Math.min(pagina, totalPaginas);
@@ -98,6 +107,11 @@ export function TabelaMunicipios({
       setDirecao(novoCampo === "nome" ? "asc" : "desc");
     }
     setPagina(1);
+  }
+
+  function ariaSort(alvo: CampoOrdenacao): "ascending" | "descending" | "none" {
+    if (campo !== alvo) return "none";
+    return direcao === "asc" ? "ascending" : "descending";
   }
 
   function renderIconeSort(alvo: CampoOrdenacao) {
@@ -153,7 +167,7 @@ export function TabelaMunicipios({
           <table className="data-table">
             <thead>
               <tr>
-                <th>
+                <th aria-sort={ariaSort("nome")}>
                   <button
                     type="button"
                     className="th-sort-btn"
@@ -163,7 +177,7 @@ export function TabelaMunicipios({
                     {renderIconeSort("nome")}
                   </button>
                 </th>
-                <th className="num">
+                <th className="num" aria-sort={ariaSort("temperatura")}>
                   <button
                     type="button"
                     className="th-sort-btn num"
@@ -173,7 +187,7 @@ export function TabelaMunicipios({
                     {renderIconeSort("temperatura")}
                   </button>
                 </th>
-                <th className="num">
+                <th className="num" aria-sort={ariaSort("umidade")}>
                   <button
                     type="button"
                     className="th-sort-btn num"
@@ -183,7 +197,7 @@ export function TabelaMunicipios({
                     {renderIconeSort("umidade")}
                   </button>
                 </th>
-                <th className="num">
+                <th className="num" aria-sort={ariaSort("chuva")}>
                   <button
                     type="button"
                     className="th-sort-btn num"
@@ -193,7 +207,7 @@ export function TabelaMunicipios({
                     {renderIconeSort("chuva")}
                   </button>
                 </th>
-                <th className="num">
+                <th className="num" aria-sort={ariaSort("vento")}>
                   <button
                     type="button"
                     className="th-sort-btn num"

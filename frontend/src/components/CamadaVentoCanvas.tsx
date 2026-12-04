@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   amostrarVentoDesenho,
   transformarCanvasParaSvg,
@@ -6,6 +6,7 @@ import {
   type RetanguloMapa,
 } from "../camadasUtil";
 import type { GradeVento } from "../tipos";
+import { obterTemaEscuroAtual, observarTemaEscuro } from "../tema";
 
 const FPS_MAX = 30;
 const INTERVALO_QUADRO_MS = 1000 / FPS_MAX;
@@ -60,6 +61,13 @@ function criarParticula(
   };
 }
 
+/** Segue o tema escolhido (Claro/Escuro/Automático) ao vivo sem reiniciar a camada. */
+function useTemaEscuro(): boolean {
+  const [escuro, setEscuro] = useState<boolean>(() => obterTemaEscuroAtual());
+  useEffect(() => observarTemaEscuro(setEscuro), []);
+  return escuro;
+}
+
 export function CamadaVentoCanvas({
   grade,
   viewBoxBounds,
@@ -69,6 +77,7 @@ export function CamadaVentoCanvas({
   inverter,
 }: CamadaVentoCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const temaEscuro = useTemaEscuro();
   const dpr =
     typeof window !== "undefined"
       ? Math.min(window.devicePixelRatio || 1, MAX_DPR)
@@ -92,11 +101,6 @@ export function CamadaVentoCanvas({
       const p = criarParticula(grade, viewBoxBounds, canvasW, canvasH, projetar);
       if (p) particulas.push(p);
     }
-
-    const temaEscuro =
-      typeof window !== "undefined" &&
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-color-scheme: dark)").matches;
 
     // Alto contraste (>= 6:1) sobre os estados neutros nos dois temas
     const corEstatica = temaEscuro
@@ -285,7 +289,7 @@ export function CamadaVentoCanvas({
       document.removeEventListener("visibilitychange", handleVisibility);
       ctx.clearRect(0, 0, canvasW, canvasH);
     };
-  }, [grade, viewBoxBounds, canvasW, canvasH, dpr, tocando, reduzirMovimento, projetar, inverter]);
+  }, [grade, viewBoxBounds, canvasW, canvasH, dpr, tocando, reduzirMovimento, projetar, inverter, temaEscuro]);
 
   return (
     <canvas

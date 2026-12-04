@@ -1,3 +1,4 @@
+import { memo } from "react";
 import type { CamadaTempo, JanelaChuva, ModoCor } from "../tipos";
 
 interface ControlesCamadaMapaProps {
@@ -12,7 +13,7 @@ interface ControlesCamadaMapaProps {
   onMudarJanelaChuva: (janela: JanelaChuva) => void;
 }
 
-export function ControlesCamadaMapa({
+export const ControlesCamadaMapa = memo(function ControlesCamadaMapa({
   modoCor,
   camadaTempo,
   janelaChuva,
@@ -136,4 +137,4 @@ export function ControlesCamadaMapa({
       )}
     </div>
   );
-}
+});

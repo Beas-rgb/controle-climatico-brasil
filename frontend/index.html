@@ -4,6 +4,17 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Controle Climático Brasil</title>
+  <meta
+    name="description"
+    content="Painel de clima do Brasil com dados reais: temperatura, chuva, vento e nuvens por estado e município, previsão, avisos oficiais e as fontes de cada medida (NOAA METAR, Open-Meteo, MET Norway, CPTEC/INPE)."
+  />
+  <meta name="theme-color" content="#f6f4ee" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#111412" media="(prefers-color-scheme: dark)" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <script>
+    (function(){try{var p=localStorage.getItem("cc-tema");var pref=(p==="claro"||p==="escuro")?p:"auto";var d=pref==="escuro"||(pref==="auto"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.tema=d?"escuro":"claro";document.documentElement.dataset.temaPref=pref;}catch(e){var d=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches;document.documentElement.dataset.tema=d?"escuro":"claro";document.documentElement.dataset.temaPref="auto";}})();
+  </script>
 </head>
 <body>
   <div id="root"></div>

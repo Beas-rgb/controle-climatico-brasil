@@ -1,7 +1,43 @@
+# Python
 __pycache__/
 *.pyc
+.venv/
+venv/
+
+# Dados gerados em execução (coletor) e temporários de gravação atômica
 dados/
+*.tmp
+*.pedido
+
+# Rust
 servidor/target/
+
+# Frontend
 frontend/node_modules/
 frontend/dist/
-*.tmp
+frontend/.vite/
+*.tsbuildinfo
+
+# Notas e cópias de trabalho (não são parte do projeto público)
+orquestracao/
+backup-*/
+antes-*/
+depois-*/
+*.bak
+*.orig
+*.rej
+
+# Segredos e configuração local
+.env
+.env.*
+*.pem
+*.key
+.claude/settings.local.json
+
+# Editor e sistema
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+

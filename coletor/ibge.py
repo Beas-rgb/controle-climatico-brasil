@@ -375,7 +375,8 @@ def carregar_base_ibge(
             try:
                 muns = fut.result()
                 total_municipios += len(muns)
-            except Exception:
+            except Exception as exc:
+                print(f"[ibge] municípios de {futuros_mun[fut]} indisponíveis: {exc}", file=sys.stderr, flush=True)
                 continue
 
     status_ibge = {

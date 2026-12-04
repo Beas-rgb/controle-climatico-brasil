@@ -235,7 +235,9 @@ def _integrar_hoje(
         with _lock_hoje:
             guardadas = _ler_guardadas_hoje(arquivo, nome_fuso, data_hoje)
             mescladas = pc.mesclar_horas_hoje(guardadas, novas_horas, nome_fuso, agora)
-            if mescladas:
+            if mescladas == guardadas and arquivo.is_file():
+                pass  # resposta repetida (304 ou cache): regravar o mesmo conteúdo só gasta disco
+            elif mescladas:
                 gravar_json_atomico(arquivo, {"data": data_hoje, "fuso": nome_fuso, "horas": mescladas})
             elif arquivo.is_file():
                 arquivo.unlink(missing_ok=True)

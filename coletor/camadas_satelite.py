@@ -523,6 +523,11 @@ def _baixar_faltantes(
     tentativas = 0
     uteis = 0
     teto = max(MAX_TENTATIVAS_POR_PASSADA, limite)
+    # Recusa de horário que já saiu da janela não serve mais: sem esta poda o dicionário crescia para sempre.
+    pasta = str(destino)
+    atuais = set(faltantes)
+    for chave in [c for c in _recusas if c[0] == pasta and c[1] not in atuais]:
+        del _recusas[chave]
     for inst in sorted(faltantes, reverse=True):
         if uteis >= limite or tentativas >= teto:
             break

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import sys
 import threading
 from collections.abc import Sequence
 from pathlib import Path
@@ -41,8 +42,9 @@ def carregar_historico_real(pasta_cache: Path) -> dict[str, dict[str, Any]]:
                 lido = ler_json(arq)
                 if isinstance(lido, dict):
                     return dict(lido)
-            except Exception:
-                pass
+            except (OSError, ValueError) as exc:
+                # Sem isto, um histórico corrompido virava "sem dado" sem ninguém saber o motivo.
+                print(f"[clima] histórico {arq.name} ilegível, ignorado: {exc}", file=sys.stderr, flush=True)
         return {}
 
 
@@ -55,9 +57,13 @@ def salvar_historico_real(pasta_cache: Path, historico: dict[str, dict[str, Any]
                 lido = ler_json(arq)
                 if isinstance(lido, dict):
                     atual = lido
-            except Exception:
+            except (OSError, ValueError) as exc:
+                print(f"[clima] histórico {arq.name} ilegível, recomeçando vazio: {exc}", file=sys.stderr, flush=True)
                 atual = {}
+        antes = dict(atual)
         atual.update(historico)
+        if atual == antes and arq.exists():
+            return  # nada mudou: não regrava o arquivo inteiro
         gravar_json_atomico(arq, atual)
 
 

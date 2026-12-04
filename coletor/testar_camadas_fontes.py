@@ -32,7 +32,7 @@ if str(PASTA_COLETOR) not in sys.path:
 import camadas_avisos as mod_avisos  # noqa: E402
 import camadas_radar as mod_radar  # noqa: E402
 import camadas_satelite as mod_sat  # noqa: E402
-from io_atomico import FUSO_BRASIL, USER_AGENT_PADRAO, ler_json  # noqa: E402
+from io_atomico import FUSO_BRASIL, USER_AGENT_BASE, USER_AGENT_PADRAO, ler_json  # noqa: E402
 
 _RE_ARQ_SAT = re.compile(r"^\d{8}T\d{4}Z\.jpg$")
 _RE_ARQ_RAD = re.compile(r"^\d{8}T\d{4}Z\.png$")
@@ -323,6 +323,33 @@ def testar_satelite_transicao_972() -> str:
     finally:
         mod_sat.PAUSA_ENTRE_DOWNLOADS_SEG = pausa_orig
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+def testar_satelite_recusas_saem_com_a_janela() -> str:
+    """`_recusas` só guarda horários que ainda estão na janela: sem poda, crescia sem limite."""
+    pausa_orig = mod_sat.PAUSA_ENTRE_DOWNLOADS_SEG
+    baixar_orig = mod_sat._baixar_quadro
+    mod_sat.PAUSA_ENTRE_DOWNLOADS_SEG = 0.0
+    mod_sat.limpar_recusas_satelite()
+
+    def recusa(inst: datetime, destino: Path, fn_http: Any) -> None:
+        raise mod_sat.QuadroRecusado("em branco")
+
+    mod_sat._baixar_quadro = recusa
+    try:
+        base = datetime(2026, 12, 1, tzinfo=timezone.utc)
+        with tempfile.TemporaryDirectory() as tmp:
+            for passo in range(144):  # um dia de passadas, janela de 18 quadros deslizando 10 min
+                fim = base + timedelta(minutes=10 * passo)
+                janela = [fim - timedelta(minutes=10 * k) for k in range(18)]
+                with contextlib.redirect_stderr(io.StringIO()):
+                    mod_sat._baixar_faltantes(janela, Path(tmp), None, 12, [])
+            assert len(mod_sat._recusas) <= 18, len(mod_sat._recusas)
+            return f"após 144 passadas _recusas tem {len(mod_sat._recusas)} entradas (janela de 18) OK"
+    finally:
+        mod_sat._baixar_quadro = baixar_orig
+        mod_sat.PAUSA_ENTRE_DOWNLOADS_SEG = pausa_orig
+        mod_sat.limpar_recusas_satelite()
 
 
 def testar_satelite_branco_no_topo_e_timeout() -> str:
@@ -1075,20 +1102,20 @@ def testar_revisao_2_valores_estranhos() -> str:
 def testar_revisao_3_4_http_exception_e_user_agent() -> str:
     """Itens 3 e 4: HTTPException (ex.: IncompleteRead) capturada nos 3 módulos e User-Agent fixado por provedor.
 
-    O padrão ("weather-collector/1.0 (python-urllib)") vale para todas as fontes, menos o INMET: o servidor
-    dele fecha a conexão com esse sufixo e responde 200 com "weather-collector/1.0" (medido em 01/12, 3 de 3).
-    Por isso o teste agora exige o UA certo de cada host, em vez de o mesmo padrão nos 3 módulos.
+    O mesmo User-Agent vale para todas as fontes, INMET inclusive (aceito em 03/12, 1 pedido real).
     """
     # Item 4: verificação estática e em tempo de execução do User-Agent
-    assert USER_AGENT_PADRAO == "weather-collector/1.0 (python-urllib)", USER_AGENT_PADRAO
+    assert USER_AGENT_BASE.startswith("controle-climatico-brasil/1.0 (+https://github.com/")
+    assert "@" not in USER_AGENT_BASE and "python-urllib" not in USER_AGENT_BASE
+    if not os.environ.get("CONTROLE_CLIMATICO_USER_AGENT", "").strip():
+        assert USER_AGENT_PADRAO == USER_AGENT_BASE, USER_AGENT_PADRAO
     for mod in (mod_sat, mod_radar, mod_avisos):
         assert not hasattr(mod, "USER_AGENT_GENERICO"), f"{mod.__name__} ainda define USER_AGENT_GENERICO"
         assert getattr(mod, "USER_AGENT_PADRAO", None) == USER_AGENT_PADRAO
         codigo_fonte = Path(mod.__file__).read_text(encoding="utf-8")
         assert "USER_AGENT_GENERICO" not in codigo_fonte, f"USER_AGENT_GENERICO residual em {mod.__name__}"
         assert "ControleClimatico" not in codigo_fonte and "Controle Climático" not in codigo_fonte
-    assert mod_avisos.USER_AGENT_INMET == "weather-collector/1.0"
-    for mod in (mod_sat, mod_radar):
+    for mod in (mod_sat, mod_radar, mod_avisos):
         assert not hasattr(mod, "USER_AGENT_INMET")
     for nome_mod in ("camadas_vento.py", "prov_met_norway.py"):  # as demais fontes ficam com o padrão
         fonte = (Path(mod_avisos.__file__).parent / nome_mod).read_text(encoding="utf-8")
@@ -1137,15 +1164,14 @@ def testar_revisao_3_4_http_exception_e_user_agent() -> str:
             assert len(uas_capturados) == 3
             for url_vista, ua_visto in uas_capturados:
                 assert ua_visto == USER_AGENT_PADRAO, f"User-Agent inesperado em {url_vista}: {ua_visto!r}"
-            # Caminho real de avisos: o INMET leva o UA próprio e o SIGMET (NOAA) o padrão
+            # Caminho real de avisos: INMET e SIGMET (NOAA) levam o mesmo UA
             uas_capturados.clear()
             mod_avisos.atualizar(tmp / "ua_avisos", datetime(2026, 11, 30, 21, 20, 0, tzinfo=FUSO_BRASIL))
             por_host = {urllib.parse.urlparse(u).hostname: ua for u, ua in uas_capturados}
             assert por_host == {
-                "apiprevmet3.inmet.gov.br": "weather-collector/1.0",
+                "apiprevmet3.inmet.gov.br": USER_AGENT_PADRAO,
                 "aviationweather.gov": USER_AGENT_PADRAO,
             }, por_host
-            assert "python-urllib" not in por_host["apiprevmet3.inmet.gov.br"]
 
             # 2) Confirma captura de IncompleteRead e BadStatusLine nos 3 módulos (direto e via atualizar)
             agora = datetime(2026, 11, 30, 21, 20, 0, tzinfo=FUSO_BRASIL)
@@ -1174,7 +1200,7 @@ def testar_revisao_3_4_http_exception_e_user_agent() -> str:
         mod_avisos.limpar_estado_memoria_avisos()
         shutil.rmtree(tmp, ignore_errors=True)
 
-    return f"IncompleteRead/BadStatusLine tratadas nos 3 módulos; User-Agent por provedor: INMET={mod_avisos.USER_AGENT_INMET!r}, demais={USER_AGENT_PADRAO!r} OK"
+    return f"IncompleteRead/BadStatusLine tratadas nos 3 módulos; User-Agent único {USER_AGENT_PADRAO!r} em todas as fontes OK"
 
 
 def testar_inmet_resposta_real_amostra() -> str:
@@ -1459,6 +1485,7 @@ def main() -> int:
             testar_satelite_offline,
             testar_satelite_transicao_972,
             testar_satelite_branco_no_topo_e_timeout,
+            testar_satelite_recusas_saem_com_a_janela,
             testar_radar_offline,
             testar_avisos_offline,
             testar_revisao_1_esquema_inmet,
