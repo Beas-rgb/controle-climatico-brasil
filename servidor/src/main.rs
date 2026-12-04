@@ -394,6 +394,20 @@ async fn controlar_cache(pedido: Request, proximo: Next) -> Response {
     resposta
 }
 
+/// Cabeçalhos de segurança em toda resposta (API, arquivos e erros): o navegador não adivinha o tipo
+/// do conteúdo, a página não pode ser embutida em outro site e o endereço não vai no `Referer`.
+async fn cabecalhos_de_seguranca(pedido: Request, proximo: Next) -> Response {
+    let mut resposta = proximo.run(pedido).await;
+    let cabecalhos = resposta.headers_mut();
+    cabecalhos.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    cabecalhos.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    cabecalhos.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+    resposta
+}
+
 fn rotas(estado: Estado, frontend: PathBuf, camadas: Router<Estado>) -> Router {
     let indice = ServeFile::new(frontend.join("index.html"));
     // Fora do fallback da SPA: asset que não existe é 404, não o `index.html`.
@@ -424,6 +438,7 @@ fn rotas(estado: Estado, frontend: PathBuf, camadas: Router<Estado>) -> Router {
         .route("/api/{*resto}", any(rota_desconhecida))
         .fallback_service(estaticos)
         .layer(middleware::from_fn(bloquear_traversal))
+        .layer(middleware::from_fn(cabecalhos_de_seguranca))
         .with_state(estado)
 }
 
